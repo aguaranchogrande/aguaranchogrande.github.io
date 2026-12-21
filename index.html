@@ -22,6 +22,17 @@ iframe{display:block;width:100%;height:100%;border:0}
 #carga a{color:#0b6e99;font-weight:600;padding:12px}
 #campana{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:5;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:12px 16px;background:#0b6e99;color:#fff;font:600 15px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
 #aviso{position:fixed;left:12px;right:12px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:5;background:#16222c;color:#fff;padding:12px 14px;border-radius:12px;font:14px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#fondo{position:fixed;inset:0;z-index:10;background:rgba(22,34,44,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+#ventana{background:#fff;border-radius:14px;padding:20px;width:100%;max-width:380px;font:15px system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+#ventana h2{margin:0 0 6px;font-size:1.1rem}
+#ventana p{margin:0 0 12px;color:#5b6c7b;font-size:.9rem}
+#ventana label{display:block;font-weight:600;font-size:.85rem;margin:10px 0 4px}
+#ventana input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #c5d0d8;border-radius:10px;font-size:1rem}
+#ventana .err{color:#c62828;font-size:.85rem;min-height:1.1em;margin:8px 0 0}
+#ventana .botones{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+#ventana button{border:0;border-radius:10px;padding:11px 16px;font:600 .95rem system-ui,sans-serif;cursor:pointer}
+#ventana .si{background:#0b6e99;color:#fff}
+#ventana .no{background:#e6eef3;color:#16222c}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -33,7 +44,19 @@ iframe{display:block;width:100%;height:100%;border:0}
  <p id="msg">Cargando avisos…</p>
  <a id="directo" hidden href="https://script.google.com/macros/s/AKfycbwRZ7qQdlUu0hbCA3tj8vyEfb2A7EGrSlED3AtwpUytEIHjiohnzkqI9RcIts4YR36Y/exec">Abrir directamente</a>
 </div>
-<button id="campana" type="button" hidden>🔔 Activar notificaciones</button>
+<button id="campana" type="button" hidden>🔔 Avisos para encargados</button>
+<div id="fondo" hidden>
+ <form id="ventana">
+  <h2>Avisos para encargados</h2>
+  <p>Te llega una notificación cada vez que se carga un aviso o se marca una reparación.</p>
+  <label for="nombreEnc">Tu nombre</label>
+  <input id="nombreEnc" maxlength="60" autocomplete="name" required>
+  <label for="codigoEnc">Código de encargados</label>
+  <input id="codigoEnc" inputmode="numeric" autocomplete="off" required>
+  <p class="err" id="errEnc" role="alert"></p>
+  <div class="botones"><button type="button" class="no" id="cancelarEnc">Cancelar</button><button type="submit" class="si" id="okEnc">Activar</button></div>
+ </form>
+</div>
 <div id="aviso" role="status" hidden></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -53,27 +76,38 @@ async function marcarLeido(){
   if(navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});
   const reg=await navigator.serviceWorker.ready;if(reg.active)reg.active.postMessage('leido');
 }
-async function activar(){
-  const btn=$('campana');btn.disabled=true;btn.textContent='Activando…';
+function abrirVentana(){$('errEnc').textContent='';$('fondo').hidden=false;$('nombreEnc').focus()}
+$('cancelarEnc').onclick=()=>{$('fondo').hidden=true};
+$('ventana').onsubmit=async(ev)=>{
+  ev.preventDefault();
+  const nombre=$('nombreEnc').value.trim(),codigo=$('codigoEnc').value.trim();
+  if(!nombre||!codigo){$('errEnc').textContent='Completá nombre y código.';return}
+  const ok=$('okEnc');ok.disabled=true;ok.textContent='Activando…';$('errEnc').textContent='';
+  let sub;
   try{
     const permiso=await Notification.requestPermission();
-    if(permiso!=='granted'){avisar('No se activaron. Podés habilitarlas desde los ajustes del celular.');btn.hidden=true;return}
+    if(permiso!=='granted'){$('errEnc').textContent='El celular no dio permiso para notificaciones. Habilitalo en los ajustes y probá de nuevo.';return}
     const reg=await navigator.serviceWorker.ready;
     const {clave}=await api('accion=clave');
-    let sub=await reg.pushManager.getSubscription();
+    sub=await reg.pushManager.getSubscription();
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64aBytes(clave)});
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({accion:'suscribir',nombre,codigo,sub:sub.toJSON()})});
+    const res=await r.json();
+    if(!res.ok){
+      await sub.unsubscribe().catch(()=>{});
+      $('errEnc').textContent=res.error==='codigo'?'El código no es correcto. Pedíselo a la comisión.':'No se pudo activar. Probá de nuevo.';
+      return;
+    }
     const nov=await api('accion=novedades&desde=0');
     const ultimo=(nov.eventos&&nov.eventos[0]&&nov.eventos[0].ts)||0;
     await (await caches.open('red-de-agua-estado')).put('/ultimo',new Response(JSON.stringify(ultimo)));
-    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({accion:'suscribir',sub:sub.toJSON()})});
-    const res=await r.json();
-    if(!res.ok)throw new Error(res.error||'error');
-    btn.hidden=true;avisar('Listo: te vamos a avisar cuando haya un aviso nuevo o una reparación.');
+    try{localStorage.setItem('encargado','1')}catch(e){}
+    $('fondo').hidden=true;$('campana').hidden=true;
+    avisar('Listo, '+nombre+': te vamos a avisar cada vez que haya un aviso nuevo o una reparación.');
   }catch(err){
-    btn.disabled=false;btn.textContent='🔔 Activar notificaciones';
-    avisar('No se pudieron activar las notificaciones. Probá de nuevo.');
-  }
-}
+    $('errEnc').textContent='No se pudo activar. Revisá la conexión y probá de nuevo.';
+  }finally{ok.disabled=false;ok.textContent='Activar'}
+};
 async function iniciarNotificaciones(){
   if(!('serviceWorker' in navigator))return;
   const reg=await navigator.serviceWorker.register('sw.js');
@@ -81,13 +115,13 @@ async function iniciarNotificaciones(){
   marcarLeido();
   addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')marcarLeido()});
   if(!('PushManager' in window)||!('Notification' in window)){
-    if(esIOS&&!instalada)$('campana').textContent='🔔 Notificaciones',$('campana').hidden=false,$('campana').onclick=()=>avisar('Para recibir notificaciones en iPhone: tocá Compartir y después "Agregar a inicio", y abrí la app desde el ícono.',9000);
+    if(esIOS&&!instalada)$('campana').textContent='🔔 Avisos para encargados',$('campana').hidden=false,$('campana').onclick=()=>avisar('Para recibir notificaciones en iPhone: tocá Compartir y después "Agregar a inicio", y abrí la app desde el ícono.',9000);
     return;
   }
-  if(Notification.permission==='denied')return;
   const sub=await reg.pushManager.getSubscription();
-  if(sub&&Notification.permission==='granted')return;
-  $('campana').hidden=false;$('campana').onclick=activar;
+  let yaEs=false;try{yaEs=localStorage.getItem('encargado')==='1'}catch(e){}
+  if(sub&&Notification.permission==='granted'&&yaEs)return;
+  $('campana').hidden=false;$('campana').onclick=abrirVentana;
 }
 iniciarNotificaciones().catch(()=>{});
 </script>
