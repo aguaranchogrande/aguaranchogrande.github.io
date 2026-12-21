@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Red de Agua - Barrio Rancho Grande</title>
+<meta name="description" content="Avisos de reparación de la red de agua del Barrio Rancho Grande">
+<meta name="theme-color" content="#0b6e99">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Red de Agua">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+html,body{margin:0;height:100%;background:#f3f7fa;font-family:system-ui,sans-serif;color:#17303d}
+body{box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+iframe{display:block;width:100%;height:100%;border:0}
+#carga{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;background:#f3f7fa}
+#carga img{width:96px;height:96px;border-radius:22px}
+#carga p{margin:0}
+#carga a{color:#0b6e99;font-weight:600;padding:12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<iframe id="app" title="Red de Agua - Barrio Rancho Grande" allow="clipboard-write; clipboard-read"
+ src="https://script.google.com/macros/s/AKfycbwRZ7qQdlUu0hbCA3tj8vyEfb2A7EGrSlED3AtwpUytEIHjiohnzkqI9RcIts4YR36Y/exec"></iframe>
+<div id="carga" role="status">
+ <img src="icon-192.png" alt="">
+ <p id="msg">Cargando avisos…</p>
+ <a id="directo" hidden href="https://script.google.com/macros/s/AKfycbwRZ7qQdlUu0hbCA3tj8vyEfb2A7EGrSlED3AtwpUytEIHjiohnzkqI9RcIts4YR36Y/exec">Abrir directamente</a>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+function demora(t){$('msg').textContent=t;$('directo').hidden=false}
+const reloj=setTimeout(()=>demora('Está tardando más de lo normal.'),12000);
+if(!navigator.onLine){demora('No hay conexión a internet.');addEventListener('online',()=>location.reload())}
+else $('app').addEventListener('load',()=>{clearTimeout(reloj);$('carga').hidden=true});
+</script>
+</body>
+</html>
